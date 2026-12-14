@@ -1,0 +1,27 @@
+{
+  "NSGlobalDomain": {
+    "com.apple.mouse.scaling": 0.125,
+    "com.apple.scrollwheel.scaling": 0.3125,
+    "com.apple.mouse.doubleClickThreshold": 5.0,
+    "AppleKeyboardUIMode": 2
+  },
+  "com.apple.AppleMultitouchTrackpad": {
+    "Clicking": 1,
+    "DragLock": 0,
+    "Dragging": 0,
+    "TrackpadThreeFingerDrag": 0,
+    "TrackpadMomentumScroll": 1,
+    "TrackpadThreeFingerHorizSwipeGesture": 2,
+    "TrackpadThreeFingerVertSwipeGesture": 2,
+    "TrackpadFourFingerHorizSwipeGesture": 2,
+    "TrackpadFourFingerVertSwipeGesture": 2,
+    "TrackpadTwoFingerFromRightEdgeSwipeGesture": 3
+  },
+  "bobko.aerospace": {
+    "displayStyle": "squares"
+  },
+  "app.monitorcontrol.MonitorControl": {
+    "keyboardBrightness": 0,
+    "multiKeyboardBrightness": 0
+  }
+}

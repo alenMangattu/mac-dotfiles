@@ -1,0 +1,11 @@
+.DS_Store
+._*
+*.app/
+*.log
+*.backup*
+*.bak
+*.local
+.env*
+.build/
+__pycache__/
+staged/
