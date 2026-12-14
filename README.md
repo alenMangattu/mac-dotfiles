@@ -55,13 +55,18 @@ python3 prepare.py "$stage" \
 
 The script compiles and ad hoc signs the helper, adjusts paths and creates an optional mouse config. It never writes to the live settings. Keep the staging folder private because the new Mac's local paths and mouse app state are in it.
 
-3. **Install selectively.** Mirror the staged paths under your home directory after reviewing differences and backing up conflicts. Check for an existing ~/.aerospace.toml or a custom XDG config root. Put all three AeroSpace files together in ~/.config/aerospace and create ~/Pictures/Screenshots. Place PointerPanels.app in ~/Applications. Place the two generated plists in ~/Library/LaunchAgents. The AeroSpace agent expects /Applications/AeroSpace.app and restarts it if it exits. Use just one startup method per app. Skip the AeroSpace agent if using the app’s login option instead. Copy only the merged Mac Mouse Fix config into its corresponding Application Support directory. Avoid copying any source template containing __HOME__ directly.
+3. **Install selectively.** Mirror the staged paths under your home directory after reviewing differences and backing up conflicts. Check for an existing ~/.aerospace.toml or a custom XDG config root. Put all three AeroSpace files together in ~/.config/aerospace and create ~/Pictures/Screenshots. Place PointerPanels.app in ~/Applications. Place only com.aerospace.plist in ~/Library/LaunchAgents. The AeroSpace agent expects /Applications/AeroSpace.app and restarts it if it exits. Use just one startup method per app. Skip the AeroSpace agent if using the app’s login option instead. Copy only the merged Mac Mouse Fix config into its corresponding Application Support directory.
 
-4. **Activate.** Log out and back in to load new login agents, or use the following for a fresh installation with no existing loaded agents. Grant Accessibility in System Settings to AeroSpace, PointerPanels, MonitorControl and the Mac Mouse Fix helper as needed. Review additional Automation or screen capture prompts for Spotlight and screenshots. Permissions cannot be transferred from a previous Mac.
+4. **Start both helpers at login.** Open System Settings → General → Login Items & Extensions → Open at Login. Add ~/Applications/PointerPanels.app and /Applications/MonitorControl.app by name, or run the AppleScript below from the repository root. The script asks System Events to register missing entries. Skip the script if you added both manually. Keep MonitorControl’s separate login helper off to avoid duplicates.
+
+**Upgrading an older setup?** If ~/Library/LaunchAgents/local.pointerpanels.agent.plist launches PointerPanels through /usr/bin/open, move that plist outside LaunchAgents as a backup before signing in again. macOS can block that generic entry under the name “open”. Leave unrelated entries alone.
+
+5. **Activate.** Run the bootstrap line only for a fresh AeroSpace agent. Grant Accessibility in System Settings to AeroSpace, PointerPanels, MonitorControl and the Mac Mouse Fix helper as needed. Review additional Automation or screen capture prompts for Spotlight and screenshots. Permissions cannot be transferred from a previous Mac.
 
 ```sh
 launchctl bootstrap "gui/$(id -u)" "$HOME/Library/LaunchAgents/com.aerospace.plist"
-launchctl bootstrap "gui/$(id -u)" "$HOME/Library/LaunchAgents/local.pointerpanels.agent.plist"
+osascript login-items.applescript
+open -g "$HOME/Applications/PointerPanels.app"
 open -a MonitorControl
 open -a "Mac Mouse Fix"
 aerospace config --config-path
@@ -73,7 +78,7 @@ aerospace list-workspaces --monitor all --visible
 ## Input preferences
 
 - **Keyboard.** On both recorded Apple keyboard types, left and right Command and Option are swapped. Use [Modifier Keys](https://support.apple.com/en-me/guide/mac-help/-mchlp1011/mac) in System Settings → Keyboard → Keyboard Shortcuts for each corresponding keyboard. With the swap, the physical Command key sends Option. Test the labels before changing any shortcuts. Control stays Control. The [HID mappings](https://developer.apple.com/library/archive/technotes/tn2450/) in keyboard.plist use vendor and product codes, which vary by keyboard. Do not apply those device keys blindly. The old Karabiner profile had no remaps and is unnecessary.
-- **Brightness.** In MonitorControl enable launch at login and native Apple brightness keys. Select “Depends on mouse pointer position” for brightness and leave synchronization off. Keep standard function-key mode off. The two zeros in macOS.json describe the effective defaults. Let the app detect external DDC/CI support and use software dimming if necessary. No monitor identifiers or stored brightness values are included.
+- **Brightness.** In MonitorControl enable native Apple brightness keys. Select “Depends on mouse pointer position” for brightness and leave synchronization off. Keep standard function-key mode off. The two zeros in macOS.json describe the effective defaults. Let the app detect external DDC/CI support and use software dimming if necessary. No monitor identifiers or stored brightness values are included.
 - **Mouse.** Enable Mac Mouse Fix at login. Scroll direction reversed, smoothing off, system speed, trackpad simulation off. Shift scrolls horizontally, Option enables precision, Control enables fast scrolling and Command zooms. Both side buttons click symbolic hotkey 32. Hold button 4 and drag for a three-finger swipe or scroll for a four-finger pinch. Hold button 5 and drag for a two-finger swipe or scroll to zoom. Pointer sensitivity is 1, acceleration 0.6875 and system acceleration is disabled in the app. The exported plist contains only preference sections. If the schema differs from version 24, recreate the settings in the app.
 - **System settings.** macOS.json records selected mouse, trackpad, keyboard and menu bar preferences as a reference. Use the UI where possible. Trackpad tap-to-click is on and three-finger drag is off. AeroSpace uses the squares menu bar style. Avoid importing whole defaults domains.
 
@@ -84,7 +89,8 @@ AeroSpace invokes window-at-pointer.sh for newly detected windows, including flo
 1. With workspace 3 visible on the left, focus the right display and press logical Option + 3. Expect 3 and 13. Try Option + 0 on the right and confirm the left stays on 3. Check logical Command + number inside a browser.
 2. Send a test window across monitors, then within one monitor. Move the pointer without clicking and test F1 and F2 on each display. Test both side buttons and scroll modifiers.
 3. On normal desktops, open a fresh window and then run `open -na Firefox --args -P` if Firefox is installed. Check the picker’s location and keyboard focus on both screens. Cancel without changing profiles. The original picker moved to the correct coordinates, but visibility over native fullscreen was not verified. Check ~/Library/Logs/PointerPanels.log for the last status.
-4. Sign in again and check for duplicate agents. To roll back, boot out the two installed services with `launchctl bootout "gui/$(id -u)/LABEL"` using the respective plist labels, quit PointerPanels from Activity Monitor, remove the new login entries and restore your backups. Revert modifier keys per keyboard and revoke unused Accessibility permissions.
+4. After signing out and back in, check both apps appear once in Open at Login. Run `pgrep -x PointerPanels` and `pgrep -x MonitorControl`. Each should print one process ID. Repeat the placement and F1 tests. If an app runs but fails to respond, check Accessibility permissions.
+5. To roll back, remove the two named login items, quit both helpers and restore your backups. If you installed the AeroSpace agent, run `launchctl bootout "gui/$(id -u)/com.aerospace"` and remove its plist. Revert modifier keys per keyboard and revoke unused Accessibility permissions.
 
 ## Source files
 
@@ -300,18 +306,6 @@ staged/
 </plist>
 ```
 
-### `LaunchAgents/local.pointerpanels.agent.plist`
-
-```xml
-<?xml version="1.0" encoding="UTF-8"?>
-<plist version="1.0"><dict>
-<key>Label</key><string>local.pointerpanels.agent</string>
-<key>ProgramArguments</key><array><string>/usr/bin/open</string><string>-g</string><string>__HOME__/Applications/PointerPanels.app</string></array>
-<key>RunAtLoad</key><true/>
-<key>LimitLoadToSessionType</key><string>Aqua</string>
-</dict></plist>
-```
-
 ### `PointerPanels/Info.plist`
 
 ```xml
@@ -422,6 +416,28 @@ if !AXIsProcessTrusted() {
 }
 Timer.scheduledTimer(withTimeInterval:0.25,repeats:true){_ in scan()}.tolerance=0.04
 app.run()
+```
+
+### `login-items.applescript`
+
+```applescript
+-- Run after installing both apps. Repeated runs skip existing entries.
+set pointerPath to (POSIX path of (path to home folder)) & "Applications/PointerPanels.app"
+set appPaths to {pointerPath, "/Applications/MonitorControl.app"}
+repeat with itemPath in appPaths
+    set appPath to contents of itemPath
+    do shell script "test -d " & quoted form of appPath
+end repeat
+tell application "System Events"
+    repeat with itemPath in appPaths
+        set appPath to contents of itemPath
+        if appPath is not in (path of every login item) then
+            make new login item at end of login items with properties {path:appPath, hidden:false}
+        end if
+        if appPath is not in (path of every login item) then error "Could not register " & appPath
+    end repeat
+end tell
+return "PointerPanels and MonitorControl are in Open at Login."
 ```
 
 ### `preferences/keyboard.plist`
@@ -746,10 +762,7 @@ for script in config.glob("*.sh"):
     subprocess.run(["/bin/sh", "-n", script], check=True)
 agents = out / "Library/LaunchAgents"
 agents.mkdir(parents=True)
-for path in (root / "LaunchAgents").glob("*.plist"):
-    d = plistlib.loads(path.read_bytes())
-    d["ProgramArguments"] = [s.replace("__HOME__",str(Path.home())) for s in d["ProgramArguments"]]
-    (agents / path.name).write_bytes(plistlib.dumps(d))
+shutil.copyfile(root / "LaunchAgents/com.aerospace.plist", agents / "com.aerospace.plist")
 bundle = out / "Applications/PointerPanels.app"
 binary = bundle / "Contents/MacOS/PointerPanels"
 binary.parent.mkdir(parents=True)

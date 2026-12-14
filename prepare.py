@@ -22,10 +22,7 @@ for script in config.glob("*.sh"):
     subprocess.run(["/bin/sh", "-n", script], check=True)
 agents = out / "Library/LaunchAgents"
 agents.mkdir(parents=True)
-for path in (root / "LaunchAgents").glob("*.plist"):
-    d = plistlib.loads(path.read_bytes())
-    d["ProgramArguments"] = [s.replace("__HOME__",str(Path.home())) for s in d["ProgramArguments"]]
-    (agents / path.name).write_bytes(plistlib.dumps(d))
+shutil.copyfile(root / "LaunchAgents/com.aerospace.plist", agents / "com.aerospace.plist")
 bundle = out / "Applications/PointerPanels.app"
 binary = bundle / "Contents/MacOS/PointerPanels"
 binary.parent.mkdir(parents=True)
