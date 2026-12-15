@@ -1,6 +1,6 @@
 # MacBook window, keyboard and mouse setup
 
-**One-file restore guide · 14 December 2026**  
+**One-file restore guide · 15 December 2026**  
 Give this entire README to an AI agent on a new Mac. Every source file is embedded below. The separate files in the repository are convenient for editing.
 
 ## Instructions for the agent
@@ -26,7 +26,7 @@ The original arrangement has the built-in screen on the left and an external scr
 | Option + Return / Shift + Option + Return | Swap with previous window / open Terminal |
 | Option + T or Space / F / M | Cycle tile orientation / toggle floating / cycle accordion orientation |
 | Option + Shift + F / Space | Toggle AeroSpace fullscreen / floating |
-| Option + Q or Option + Shift + C | Close the focused window |
+| Option + Q or Option + Shift + C | Close the focused window and quit the app if it was the last window (requires step 3a) |
 | Option + P | Trigger Spotlight through System Events |
 | Option + A / S | Lower / raise output volume by 7 |
 | Option + Shift + X / S | Region / interactive screenshot in ~/Pictures/Screenshots |
@@ -57,6 +57,15 @@ The script compiles and ad hoc signs the helper, adjusts paths and creates an op
 
 3. **Install selectively.** Mirror the staged paths under your home directory after reviewing differences and backing up conflicts. Check for an existing ~/.aerospace.toml or a custom XDG config root. Put all three AeroSpace files together in ~/.config/aerospace and create ~/Pictures/Screenshots. Place PointerPanels.app in ~/Applications. Place only com.aerospace.plist in ~/Library/LaunchAgents. The AeroSpace agent expects /Applications/AeroSpace.app and restarts it if it exits. Use just one startup method per app. Skip the AeroSpace agent if using the app’s login option instead. Copy only the merged Mac Mouse Fix config into its corresponding Application Support directory.
 
+**3a. Quit apps on the last window.** The repository and appendix use plain `close`. After copying the files, replace the two existing bindings under `[mode.main.binding]` in `~/.config/aerospace/aerospace.toml` with these lines. Repeat this step if you reinstall the stock config.
+
+```toml
+    alt-q = 'close --quit-if-last-window'
+    alt-shift-c = 'close --quit-if-last-window'
+```
+
+Run the reload check in step 5. Test with two saved windows of the same app. The first shortcut press should close one window and the second should quit the app. The red close button keeps its usual behavior. To undo, change both commands back to `close` and reload.
+
 4. **Start both helpers at login.** Open System Settings → General → Login Items & Extensions → Open at Login. Add ~/Applications/PointerPanels.app and /Applications/MonitorControl.app by name, or run the AppleScript below from the repository root. The script asks System Events to register missing entries. Skip the script if you added both manually. Keep MonitorControl’s separate login helper off to avoid duplicates.
 
 **Upgrading an older setup?** If ~/Library/LaunchAgents/local.pointerpanels.agent.plist launches PointerPanels through /usr/bin/open, move that plist outside LaunchAgents as a backup before signing in again. macOS can block that generic entry under the name “open”. Leave unrelated entries alone.
@@ -81,6 +90,20 @@ aerospace list-workspaces --monitor all --visible
 - **Brightness.** In MonitorControl enable native Apple brightness keys. Select “Depends on mouse pointer position” for brightness and leave synchronization off. Keep standard function-key mode off. The two zeros in macOS.json describe the effective defaults. Let the app detect external DDC/CI support and use software dimming if necessary. No monitor identifiers or stored brightness values are included.
 - **Mouse.** Enable Mac Mouse Fix at login. Scroll direction reversed, smoothing off, system speed, trackpad simulation off. Shift scrolls horizontally, Option enables precision, Control enables fast scrolling and Command zooms. Both side buttons click symbolic hotkey 32. Hold button 4 and drag for a three-finger swipe or scroll for a four-finger pinch. Hold button 5 and drag for a two-finger swipe or scroll to zoom. Pointer sensitivity is 1, acceleration 0.6875 and system acceleration is disabled in the app. The exported plist contains only preference sections. If the schema differs from version 24, recreate the settings in the app.
 - **System settings.** macOS.json records selected mouse, trackpad, keyboard and menu bar preferences as a reference. Use the UI where possible. Trackpad tap-to-click is on and three-finger drag is off. AeroSpace uses the squares menu bar style. Avoid importing whole defaults domains.
+
+## If the mouse side buttons stop working
+
+On the Attack Shark, click either side button to open Mission Control. Hold button 4 and drag up for Mission Control or sideways to switch Spaces. Hold button 5 and drag to scroll or navigate.
+
+If clicks and drags both fail, check **Mac Mouse Fix → General** and the helper’s Accessibility permission. The enable switch can appear on while the Buttons tab stays disabled. On one setup, starting the bundled helper directly restored both gestures without changing the mappings.
+
+```sh
+open -gj "/Applications/Mac Mouse Fix.app/Contents/Library/LoginItems/Mac Mouse Fix Helper.app"
+```
+
+Open **Buttons** and check the assignments for buttons 4 and 5. Test both gestures again after signing out and back in.
+
+**Optional login fallback.** If the helper repeatedly fails to start at login, first check that macOS allows Mac Mouse Fix to run in the background. If manual launch works, a per-user LaunchAgent can wait 15 seconds after login, check for the running helper and open it only if missing. This fallback is local to the machine and still needs a fresh-login test. The repository does not install it.
 
 ## Window placement and checks
 
