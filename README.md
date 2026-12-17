@@ -1,6 +1,6 @@
 # MacBook window, keyboard and mouse setup
 
-**One-file restore guide · 15 December 2026**  
+**One-file restore guide · 17 December 2026**
 Give this entire README to an AI agent on a new Mac. Every source file is embedded below. The separate files in the repository are convenient for editing.
 
 ## Instructions for the agent
@@ -55,7 +55,7 @@ python3 prepare.py "$stage" \
 
 The script compiles and ad hoc signs the helper, adjusts paths and creates an optional mouse config. It never writes to the live settings. Keep the staging folder private because the new Mac's local paths and mouse app state are in it.
 
-3. **Install selectively.** Mirror the staged paths under your home directory after reviewing differences and backing up conflicts. Check for an existing ~/.aerospace.toml or a custom XDG config root. Put all three AeroSpace files together in ~/.config/aerospace and create ~/Pictures/Screenshots. Place PointerPanels.app in ~/Applications. Place only com.aerospace.plist in ~/Library/LaunchAgents. The AeroSpace agent expects /Applications/AeroSpace.app and restarts it if it exits. Use just one startup method per app. Skip the AeroSpace agent if using the app’s login option instead. Copy only the merged Mac Mouse Fix config into its corresponding Application Support directory.
+3. **Install selectively.** Mirror the staged paths under your home directory after reviewing differences and backing up conflicts. Check for an existing ~/.aerospace.toml or a custom XDG config root. Put all three AeroSpace files together in ~/.config/aerospace and create ~/Pictures/Screenshots. Place PointerPanels.app in ~/Applications. Place com.aerospace.plist in ~/Library/LaunchAgents. The optional MiddleClick importer installs its own agent. The AeroSpace agent expects /Applications/AeroSpace.app and restarts it if it exits. Use just one startup method per app. Skip the AeroSpace agent if using the app’s login option instead. Copy only the merged Mac Mouse Fix config into its corresponding Application Support directory.
 
 **3a. Quit apps on the last window.** The repository and appendix use plain `close`. After copying the files, replace the two existing bindings under `[mode.main.binding]` in `~/.config/aerospace/aerospace.toml` with these lines. Repeat this step if you reinstall the stock config.
 
@@ -90,6 +90,22 @@ aerospace list-workspaces --monitor all --visible
 - **Brightness.** In MonitorControl enable native Apple brightness keys. Select “Depends on mouse pointer position” for brightness and leave synchronization off. Keep standard function-key mode off. The two zeros in macOS.json describe the effective defaults. Let the app detect external DDC/CI support and use software dimming if necessary. No monitor identifiers or stored brightness values are included.
 - **Mouse.** Enable Mac Mouse Fix at login. Scroll direction reversed, smoothing off, system speed, trackpad simulation off. Shift scrolls horizontally, Option enables precision, Control enables fast scrolling and Command zooms. Both side buttons click symbolic hotkey 32. Hold button 4 and drag for a three-finger swipe or scroll for a four-finger pinch. Hold button 5 and drag for a two-finger swipe or scroll to zoom. Pointer sensitivity is 1, acceleration 0.6875 and system acceleration is disabled in the app. The exported plist contains only preference sections. If the schema differs from version 24, recreate the settings in the app.
 - **System settings.** macOS.json records selected mouse, trackpad, keyboard and menu bar preferences as a reference. Use the UI where possible. Trackpad tap-to-click is on and three-finger drag is off. AeroSpace uses the squares menu bar style. Avoid importing whole defaults domains.
+
+## MiddleClick at login
+
+Install [MiddleClick](https://github.com/artginzburg/MiddleClick) in /Applications and grant it Accessibility if prompted. This is separate from the Mac Mouse Fix side buttons.
+
+To copy gestures between accounts on the same Mac, sign in to the destination account and run the following from the repository root. Replace SOURCE_ACCOUNT with the other account’s short name.
+
+```sh
+python3 middleclick.py SOURCE_ACCOUNT
+```
+
+The importer may request administrator approval to read the other account’s MiddleClick preferences. It backs up the destination preferences in a private temporary directory, copies gesture settings and ignored apps, then starts MiddleClick and registers its login agent. Missing gesture overrides revert to app defaults. When tap behavior follows macOS, check **Trackpad → Point & Click → Tap to click** on the destination Mac.
+
+For a new Mac without the source account, use MiddleClick’s own launch-at-login option or copy `LaunchAgents/local.MiddleClick.plist` to `~/Library/LaunchAgents/` and sign in again. Use only one startup method. The agent opens the app once per login, so quitting it does not trigger a restart.
+
+After signing in, run `pgrep -x MiddleClick` and try a middle click on a browser link. It should open a new tab. If the gesture also opens Look Up, check your three-finger trackpad settings.
 
 ## If the mouse side buttons stop working
 
@@ -808,4 +824,119 @@ if args.mouse_base:
     mouse.parent.mkdir(parents=True)
     mouse.write_bytes(plistlib.dumps(base))
 print("Prepared",out,"for local use only. No live settings changed. Do not publish this directory.")
+```
+
+### `middleclick.py`
+
+```python
+"""Import MiddleClick gestures from another local Mac account and enable login."""
+import argparse
+import os
+from pathlib import Path
+import plistlib
+import pwd
+import re
+import shlex
+import subprocess
+import tempfile
+
+DOMAIN = "art.ginzburg.MiddleClick"
+KEYS = ("minimumFingers", "fingers", "allowMoreFingers", "tapToClick",
+        "maxTimeDelta", "maxDistanceDelta", "ignoredAppBundles")
+
+
+def merge(current, source):
+    updated = current.copy()
+    for key in KEYS:
+        if key in source:
+            updated[key] = source[key]
+        else:
+            updated.pop(key, None)
+    if "needClick" in source and "tapToClick" not in source:
+        updated["tapToClick"] = not source["needClick"]
+    return updated
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("account", help="source account short name")
+    args = parser.parse_args()
+    if not re.fullmatch(r"[a-zA-Z_][a-zA-Z0-9._-]*", args.account):
+        parser.error("Invalid short name")
+    user = pwd.getpwnam(args.account)
+    if user.pw_uid < 501 or os.getuid() in (0, user.pw_uid):
+        parser.error("Run as the destination user and select another login account")
+    app = Path("/Applications/MiddleClick.app")
+    if not app.is_dir():
+        parser.error("Install MiddleClick in /Applications first")
+    agent = "local.MiddleClick"
+    template = Path(__file__).resolve().parent / "LaunchAgents" / (agent + ".plist")
+    dest = Path.home() / "Library/LaunchAgents" / template.name
+    if dest.exists() and dest.read_bytes() != template.read_bytes():
+        parser.error("Review conflicting login agent first")
+    path = Path(user.pw_dir) / "Library/Preferences" / (DOMAIN + ".plist")
+    try:
+        raw = path.read_bytes()
+    except PermissionError:
+        # Only the read runs under the source identity. Never run this script as root.
+        cmd = shlex.join(["/usr/bin/sudo", "-u", args.account, "/usr/bin/plutil",
+                          "-convert", "xml1", "-o", "-", str(path)])
+        raw = subprocess.check_output(["/usr/bin/osascript", "-e",
+            'on run argv', '-e', 'do shell script (item 1 of argv) with prompt "Read MiddleClick preferences from the source account" with administrator privileges',
+            '-e', 'end run', cmd])
+    source = plistlib.loads(raw)
+    if not isinstance(source, dict) or not source:
+        parser.error("No MiddleClick preferences found")
+    run = subprocess.run
+    run(["/usr/bin/osascript", "-e", 'tell application id "art.ginzburg.MiddleClick" to quit'], check=True)
+    export = ["/usr/bin/defaults", "export", DOMAIN, "-"]
+    result = run(export, capture_output=True)
+    if result.returncode and (Path.home() / "Library/Preferences" / (DOMAIN + ".plist")).exists():
+        parser.error("Could not back up current preferences")
+    current = plistlib.loads(result.stdout) if result.returncode == 0 else {}
+    backup = Path(tempfile.mkdtemp(prefix="MiddleClick-")) / "before.plist"
+    backup.write_bytes(plistlib.dumps(current))
+    print("Private backup:", backup)
+    updated = merge(current, source)
+    run(["/usr/bin/defaults", "import", DOMAIN, "-"], input=plistlib.dumps(updated), check=True)
+    saved = plistlib.loads(subprocess.check_output(export))
+    if merge(saved, source) != saved:
+        parser.error("Could not verify settings")
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    if not dest.exists():
+        dest.write_bytes(template.read_bytes())
+    gui = "gui/" + str(os.getuid())
+    check = ["/bin/launchctl", "print", gui + "/" + agent]
+    if run(check, capture_output=True).returncode:
+        run(["/bin/launchctl", "bootstrap", gui, str(dest)], check=True)
+    run(check, stdout=subprocess.DEVNULL, check=True)
+    run(["/usr/bin/open", "-g", str(app)], check=True)
+    print("MiddleClick preferences verified and login agent registered.")
+
+
+if __name__ == "__main__":
+    main()
+```
+
+### `LaunchAgents/local.MiddleClick.plist`
+
+```xml
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>local.MiddleClick</string>
+  <key>LimitLoadToSessionType</key>
+  <string>Aqua</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/usr/bin/open</string>
+    <string>-g</string>
+    <string>/Applications/MiddleClick.app</string>
+  </array>
+  <key>RunAtLoad</key>
+  <true/>
+</dict>
+</plist>
 ```
